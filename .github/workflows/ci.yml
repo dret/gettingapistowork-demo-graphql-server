@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the schema check reads schema.graphql from the base branch
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # `npm ci` ran Grats. schema.graphql must be what it wrote.
+      - run: git diff --exit-code schema.graphql
+      - run: npm run typecheck
+      - run: npm test
+      # Fails when a change to schema.graphql would break a client:
+      # a removed field, a changed type, a new required argument.
+      - if: github.event_name == 'pull_request'
+        run: npx graphql-inspector diff "git:origin/${{ github.base_ref }}:schema.graphql" schema.graphql
