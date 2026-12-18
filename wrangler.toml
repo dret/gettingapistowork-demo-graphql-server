@@ -1,11 +1,12 @@
 name = "gettingapistowork-demo-graphql-server"
 main = "main.ts"
 compatibility_date = "2026-12-01"
+minify = true # less than half the size to upload and to start
 
-# schema.graphql and playground.html are bundled as text.
+# schema.graphql is bundled as text.
 [[rules]]
 type = "Text"
-globs = ["**/*.graphql", "**/*.html"]
+globs = ["**/*.graphql"]
 fallthrough = true
 
 [vars]

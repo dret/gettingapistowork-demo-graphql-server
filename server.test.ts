@@ -1,20 +1,26 @@
-// Runs the handler in Node against a data file, so no Cloudflare and no network are needed.
+// Runs the server in Node against a data file, so no Cloudflare is needed.
 // By default it downloads the open data export; DATA_FILE points at a local copy instead.
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "./server.ts";
+import { createServer, type Data } from "./server.ts";
 
 const DATA_URL = "https://gettingapistowork.dev/data/gettingapistowork.json";
-const data = process.env.DATA_FILE
+const data: Data = process.env.DATA_FILE
   ? JSON.parse(readFileSync(process.env.DATA_FILE, "utf8"))
   : await (await fetch(DATA_URL)).json();
-const handle = createHandler(readFileSync("schema.graphql", "utf8"), "<html></html>", async () => data);
+const sdl = readFileSync("schema.graphql", "utf8");
+const server = createServer(sdl, async () => data);
+
+const post = (body: string, from = server) =>
+  from.fetch("http://localhost/graphql", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  });
 
 async function ask(query: string) {
-  const response = await handle(
-    new Request("http://localhost/graphql", { method: "POST", body: JSON.stringify({ query }) }),
-  );
+  const response = await post(JSON.stringify({ query }));
   return (await response.json()) as any;
 }
 
@@ -46,4 +52,85 @@ test("search finds videos by title words", async () => {
 test("an invalid query gets errors", async () => {
   const body = await ask("{ nope }");
   assert.ok(body.errors.length > 0);
+});
+
+test("first is kept between 0 and 50", async () => {
+  const { data: d } = await ask("{ all: videos(first: 100000) { id } none: videos(first: -1) { id } }");
+  assert.equal(d.all.length, 50);
+  assert.equal(d.none.length, 0);
+});
+
+test("first: null means the default", async () => {
+  const { data: d } = await ask("{ videos(first: null) { id } }");
+  assert.equal(d.videos.length, 10);
+});
+
+test("six levels are allowed", async () => {
+  const body = await ask("{ videos { guests { videos { guests { videos { id } } } } } }");
+  assert.equal(body.errors, undefined);
+});
+
+test("a query that is too deep is refused before it runs", async () => {
+  const body = await ask("{ videos { guests { videos { guests { videos { guests { videos { id } } } } } } } }");
+  assert.match(body.errors[0].message, /8 levels deep/);
+  assert.equal(body.data, undefined);
+});
+
+test("fragments count towards the depth", async () => {
+  const body = await ask(
+    "{ videos { ...V } } fragment V on Video { guests { videos { guests { videos { guests { videos { id } } } } } } }",
+  );
+  assert.match(body.errors[0].message, /8 levels deep/);
+});
+
+test("GraphiQL's introspection query is not too deep", async () => {
+  const body = await ask(
+    "{ __schema { types { fields { type { ofType { ofType { ofType { ofType { ofType { name } } } } } } } } } }",
+  );
+  assert.equal(body.errors, undefined);
+});
+
+test("a body that is not JSON is a 400", async () => {
+  const response = await post("{nope");
+  assert.equal(response.status, 400);
+});
+
+test("operationName picks the operation", async () => {
+  const response = await post(JSON.stringify({
+    query: "query A { stats { videos } } query B { stats { guests } }",
+    operationName: "B",
+  }));
+  assert.deepEqual(await response.json(), { data: { stats: { guests: data.guests.length } } });
+});
+
+test("GET takes variables", async () => {
+  const url = new URL("http://localhost/graphql");
+  url.searchParams.set("query", "query ($id: ID!) { guest(id: $id) { name } }");
+  url.searchParams.set("variables", '{"id":"mike-amundsen"}');
+  const response = await server.fetch(url);
+  assert.deepEqual(await response.json(), { data: { guest: { name: "Mike Amundsen" } } });
+});
+
+test("a browser gets GraphiQL", async () => {
+  const response = await server.fetch("http://localhost/graphql", { headers: { accept: "text/html" } });
+  assert.match(await response.text(), /GraphQL demo \| Getting APIs to Work/);
+});
+
+test("a browser anywhere else is sent to /graphql", async () => {
+  const response = await server.fetch("http://localhost/", { headers: { accept: "text/html" } });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), "http://localhost/graphql");
+});
+
+test("a failed load is tried again, and its message stays inside", async (t) => {
+  t.mock.method(console, "error", () => {}); // Yoga logs the failure, as it should
+  let calls = 0;
+  const flaky = createServer(sdl, async () => {
+    if (++calls === 1) throw new Error("the data is at https://internal.example");
+    return data;
+  });
+  const failed = await post('{"query":"{ stats { videos } }"}', flaky);
+  assert.doesNotMatch(await failed.text(), /internal\.example/);
+  const body = await (await post('{"query":"{ stats { videos } }"}', flaky)).json() as any;
+  assert.equal(body.data.stats.videos, data.videos.length);
 });
