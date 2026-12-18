@@ -5,12 +5,22 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --experimental-strip-types --test server.test.ts"
+    "test": "node --test server.test.ts",
+    "typecheck": "tsc"
   },
   "dependencies": {
-    "graphql": "^16"
+    "graphql": "^17.1.0",
+    "graphql-scalars": "^2.0.1",
+    "graphql-yoga": "^6.2.0"
   },
   "devDependencies": {
-    "wrangler": "^4"
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@graphql-inspector/cli": "^8.0.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.176.0"
+  },
+  "engines": {
+    "node": ">=22.19"
   }
 }
