@@ -20,7 +20,7 @@ A GraphQL endpoint with three entry points, `stats`, `guest(id)` and `videos(sea
 
 ## Requirements
 
-[Node.js](https://nodejs.org/) 22.19 or later (Wrangler needs it; the tests alone run on 22.6). A free Cloudflare account for step 5 only.
+[Node.js](https://nodejs.org/) 22.19 or later. A free Cloudflare account for step 5 only.
 
 ## Steps
 
