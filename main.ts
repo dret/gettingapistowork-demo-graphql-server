@@ -1,15 +1,14 @@
 // The Cloudflare Worker: the handler, the schema, the playground, the data.
+import { env } from "cloudflare:workers";
 import { createHandler } from "./server.ts";
 import playground from "./playground.html";
 import sdl from "./schema.graphql";
 
-type Env = { DATA_URL: string };
+// Built once per Worker instance, not once per request.
+const handle = createHandler(
+  sdl,
+  playground,
+  () => fetch(env.DATA_URL).then((r) => r.json()),
+);
 
-let data: Promise<any> | undefined; // loaded once per Worker instance
-
-export default {
-  fetch(request: Request, env: Env) {
-    const load = () => (data ??= fetch(env.DATA_URL).then((r) => r.json()));
-    return createHandler(sdl, playground, load)(request);
-  },
-};
+export default { fetch: (request: Request) => handle(request) };

@@ -19,6 +19,8 @@ export function createHandler(
   load: () => Promise<Data>,
 ) {
   const schema = buildSchema(sdl);
+  // Loaded and prepared once, on the first request, then kept.
+  let root: Promise<ReturnType<typeof rootValue>> | undefined;
 
   // The resolvers are plain objects and functions named like the schema.
   function rootValue(data: Data) {
@@ -75,7 +77,7 @@ export function createHandler(
       schema,
       source: body?.query ?? "",
       variableValues: body?.variables,
-      rootValue: rootValue(await load()),
+      rootValue: await (root ??= load().then(rootValue)),
     });
     return Response.json(result, {
       headers: { "access-control-allow-origin": "*" },
