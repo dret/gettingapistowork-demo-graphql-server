@@ -43,6 +43,17 @@ test("search finds videos by title words", async () => {
   for (const v of d.videos) assert.match(v.title.toLowerCase(), /openapi/);
 });
 
+test("first is kept between 0 and 50", async () => {
+  const { data: d } = await ask("{ all: videos(first: 100000) { id } none: videos(first: -1) { id } }");
+  assert.equal(d.all.length, 50);
+  assert.equal(d.none.length, 0);
+});
+
+test("first: null means the default", async () => {
+  const { data: d } = await ask("{ videos(first: null) { id } }");
+  assert.equal(d.videos.length, 10);
+});
+
 test("an invalid query gets errors", async () => {
   const body = await ask("{ nope }");
   assert.ok(body.errors.length > 0);
