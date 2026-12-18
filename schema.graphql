@@ -3,32 +3,95 @@ Getting APIs to Work, the YouTube channel by Erik Wilde.
 Data: https://gettingapistowork.dev/data/ (CC BY 4.0)
 """
 type Query {
+  "Any object by its `id`."
+  node(id: ID!): Node
   "Numbers about the whole channel."
   stats: Stats!
-  "One guest by id, the slug in their URL, such as `mike-amundsen`."
+  "One guest by the slug in their URL, such as `mike-amundsen`, or by `id`."
   guest(id: ID!): Guest
-  "Videos, newest first. `search` matches words in the title."
-  videos(search: String, first: Int = 10): [Video!]!
+  "Videos, newest first, a page at a time. `search` matches words in the title. `first` is at most 50."
+  videosConnection(search: String, first: Int = 10, after: String): VideoConnection!
+  "Videos, newest first. `search` matches words in the title. `first` is at most 50."
+  videos(search: String, first: Int = 10): [Video!]! @deprecated(reason: "Use `videosConnection`, which can page through all of them.")
 }
 
+"An object that `node(id:)` can fetch again by its `id`."
+interface Node {
+  "Unique across all types. Treat it as opaque."
+  id: ID!
+}
+
+"Numbers about the whole channel."
 type Stats {
+  "How many videos there are."
   videos: Int!
+  "How many guests there are."
   guests: Int!
 }
 
-type Guest {
+"Someone who has been in a video."
+type Guest implements Node {
+  "Unique across all types. Treat it as opaque."
   id: ID!
+  "The last part of the guest's URL, such as `mike-amundsen`."
+  slug: String!
+  "The guest's full name."
   name: String!
+  "How many videos this guest is in."
   videoCount: Int!
-  "This guest's videos, newest first."
-  videos(first: Int = 10): [Video!]!
+  "This guest's videos, newest first, a page at a time. `first` is at most 50."
+  videosConnection(first: Int = 10, after: String): VideoConnection!
+  "This guest's videos, newest first. `first` is at most 50."
+  videos(first: Int = 10): [Video!]! @deprecated(reason: "Use `videosConnection`, which can page through all of them.")
 }
 
-type Video {
+"One video of the channel."
+type Video implements Node {
+  "Unique across all types. Treat it as opaque."
   id: ID!
+  "The last part of the video's URL."
+  slug: String!
+  "The video's title."
   title: String!
+  "The day the video was published."
+  publishedOn: LocalDate!
   "Publication date, YYYY-MM-DD."
-  date: String!
+  date: String! @deprecated(reason: "Use `publishedOn`, which is a `LocalDate`.")
+  "The video's page on gettingapistowork.dev."
   url: String!
+  "The guests in this video."
   guests: [Guest!]!
 }
+
+"A page of videos."
+type VideoConnection {
+  "The videos on this page, each with its cursor."
+  edges: [VideoEdge!]!
+  "Where this page is in the list."
+  pageInfo: PageInfo!
+  "How many videos the whole list has."
+  totalCount: Int!
+}
+
+"One video on a page."
+type VideoEdge {
+  "The video."
+  node: Video!
+  "Pass this as `after` to get the videos that follow."
+  cursor: String!
+}
+
+"Where a page is in its list."
+type PageInfo {
+  "Whether there are more items after this page."
+  hasNextPage: Boolean!
+  "Whether there are items before this page."
+  hasPreviousPage: Boolean!
+  "The cursor of the first item on this page."
+  startCursor: String
+  "The cursor of the last item on this page."
+  endCursor: String
+}
+
+"A date without a time, YYYY-MM-DD."
+scalar LocalDate @specifiedBy(url: "https://scalars.graphql.org/andimarek/local-date.html")
