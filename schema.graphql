@@ -7,7 +7,7 @@ type Query {
   stats: Stats!
   "One guest by id, the slug in their URL, such as `mike-amundsen`."
   guest(id: ID!): Guest
-  "Videos, newest first. `search` matches words in the title."
+  "Videos, newest first. `search` matches words in the title. `first` is at most 50."
   videos(search: String, first: Int = 10): [Video!]!
 }
 
@@ -20,7 +20,7 @@ type Guest {
   id: ID!
   name: String!
   videoCount: Int!
-  "This guest's videos, newest first."
+  "This guest's videos, newest first. `first` is at most 50."
   videos(first: Int = 10): [Video!]!
 }
 
