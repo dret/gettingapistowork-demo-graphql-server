@@ -43,7 +43,31 @@ test("search finds videos by title words", async () => {
   for (const v of d.videos) assert.match(v.title.toLowerCase(), /openapi/);
 });
 
+test("first is kept between 0 and 50", async () => {
+  const { data: d } = await ask("{ all: videos(first: 100000) { id } none: videos(first: -1) { id } }");
+  assert.equal(d.all.length, 50);
+  assert.equal(d.none.length, 0);
+});
+
+test("first: null means the default", async () => {
+  const { data: d } = await ask("{ videos(first: null) { id } }");
+  assert.equal(d.videos.length, 10);
+});
+
 test("an invalid query gets errors", async () => {
   const body = await ask("{ nope }");
   assert.ok(body.errors.length > 0);
+});
+
+test("a failed load is tried again", async () => {
+  let calls = 0;
+  const flaky = createHandler(readFileSync("schema.graphql", "utf8"), "", async () => {
+    if (++calls === 1) throw new Error("no data yet");
+    return data;
+  });
+  const request = () =>
+    new Request("http://localhost/graphql", { method: "POST", body: '{"query":"{ stats { videos } }"}' });
+  await assert.rejects(flaky(request()));
+  const body = (await (await flaky(request())).json()) as any;
+  assert.equal(body.data.stats.videos, data.videos.length);
 });
